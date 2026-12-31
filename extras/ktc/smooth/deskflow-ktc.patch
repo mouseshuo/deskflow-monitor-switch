@@ -1,0 +1,378 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3,6 +3,7 @@
+ # SPDX-FileCopyrightText: (C) 2009 - 2012 Nick Bolton
+ # SPDX-License-Identifier: MIT
+ 
++# Modified by Deskflow Monitor Switch contributors, 2026-12-31 UTC. Mark the Windows pointer scheduler build.
+ cmake_minimum_required(VERSION 3.24)
+ 
+ # Link items by fill path
+@@ -43,7 +44,8 @@
+ set(DESKFLOW_VERSION_MAJOR 1)
+ set(DESKFLOW_VERSION_MINOR 27)
+ set(DESKFLOW_VERSION_PATCH 0)
+-set(DESKFLOW_VERSION_TWEAK 0)
++set(DESKFLOW_VERSION_TWEAK 43)
++set(GIT_SHA_SHORT "f9db2f5d-ktc4")
+ 
+ # Get the version from git if it's a git repository
+ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
+--- a/src/lib/server/Server.h
++++ b/src/lib/server/Server.h
+@@ -4,6 +4,7 @@
+  * SPDX-FileCopyrightText: (C) 2012 Synergy App Ltd
+  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
+  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
++ * Modified by Deskflow Monitor Switch contributors, 2026-12-31 UTC. Declare the optional pointer scheduler.
+  */
+ 
+ #pragma once
+@@ -16,6 +17,7 @@
+ #include "deskflow/KeyTypes.h"
+ #include "deskflow/MouseTypes.h"
+ #include "server/Config.h"
++#include "server/RemoteMotion.h"
+ 
+ #include <climits>
+ #include <map>
+@@ -294,6 +296,11 @@
+   // returns the corner (ScreenSwitchCornerMasks) where x,y is on the
+   // given client.  corners have the given size.
+   uint32_t getCorner(const BaseClientProxy *, int32_t x, int32_t y, int32_t size) const;
++
++  void queueRemoteMotion(int32_t x, int32_t y);
++  void cancelMotionTimer();
++  void flushRemoteMotion();
++  void discardRemoteMotion();
+ 
+   // stop relative mouse moves
+   void stopRelativeMoves();
+@@ -392,6 +399,8 @@
+   BaseClientProxy *m_switchComputer = nullptr;
+   double m_switchWaitDelay = 0.0;
+   EventQueueTimer *m_switchWaitTimer = nullptr;
++  deskflow::server::RemoteMotion m_remoteMotion;
++  EventQueueTimer *m_motionTimer = nullptr;
+ 
+   // delay for double-tap computer switching
+   double m_switchTwoTapDelay = 0.0;
+--- a/src/lib/server/Server.cpp
++++ b/src/lib/server/Server.cpp
+@@ -4,6 +4,7 @@
+  * SPDX-FileCopyrightText: (C) 2012 Synergy App Ltd
+  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
+  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
++ * Modified by Deskflow Monitor Switch contributors, 2026-12-31 UTC. Pace remote pointer updates and preserve handoff order.
+  */
+ 
+ #include "server/Server.h"
+@@ -66,8 +67,28 @@
+     clipboard.m_clipboardData = clipboard.m_clipboard.marshall();
+   }
+ 
++  const auto rate = RemoteMotion::rate(std::getenv("DESKFLOW_REMOTE_MOUSE_HZ"));
++  if (rate) {
++    m_remoteMotion = RemoteMotion(rate);
++    LOG_INFO("remote absolute pointer pacing: %u Hz", rate);
++  }
++
+   // install event handlers
+-  m_events->addHandler(EventTypes::Timer, this, [this](const auto &) { handleSwitchWaitTimeout(); });
++  m_events->addHandler(EventTypes::Timer, this, [this](const auto &event) {
++    const auto *info = static_cast<const IEventQueue::TimerEvent *>(event.getData());
++    if (!info)
++      return;
++    switch (RemoteMotion::classify(info->m_timer, m_motionTimer, m_switchWaitTimer)) {
++    case RemoteMotion::TimerAction::Flush:
++      flushRemoteMotion();
++      break;
++    case RemoteMotion::TimerAction::Switch:
++      handleSwitchWaitTimeout();
++      break;
++    case RemoteMotion::TimerAction::Ignore:
++      break;
++    }
++  });
+   m_events->addHandler(EventTypes::KeyStateKeyDown, m_inputFilter, [this](const auto &e) { handleKeyDownEvent(e); });
+   m_events->addHandler(EventTypes::KeyStateKeyUp, m_inputFilter, [this](const auto &e) { handleKeyUpEvent(e); });
+   m_events->addHandler(EventTypes::KeyStateKeyRepeat, m_inputFilter, [this](const auto &e) {
+@@ -152,6 +173,7 @@
+ 
+ Server::~Server()
+ {
++  discardRemoteMotion();
+   // remove event handlers and timers
+   using enum EventTypes;
+   m_events->removeHandler(KeyStateKeyDown, m_inputFilter);
+@@ -401,7 +423,10 @@
+ 
+ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool forScreensaver)
+ {
+-  assert(dst != nullptr);
++  if (!dst || !m_clientSet.contains(dst)) {
++    stopSwitch();
++    return;
++  }
+ 
+   int32_t dx;
+   int32_t dy;
+@@ -441,6 +466,9 @@
+   assert(m_active != nullptr);
+ 
+   LOG_INFO("switch from \"%s\" to \"%s\" at %d,%d", getName(m_active).c_str(), getName(dst).c_str(), x, y);
++
++  flushRemoteMotion();
++  discardRemoteMotion();
+ 
+   // stop waiting to switch
+   stopSwitch();
+@@ -1033,6 +1061,7 @@
+ 
+ void Server::stopRelativeMoves()
+ {
++  flushRemoteMotion();
+   if (m_relativeMoves && m_active != m_primaryClient) {
+     // warp to the center of the active client so we know where we are
+     int32_t ax;
+@@ -1151,6 +1180,7 @@
+ 
+   // update the mouse coordinates
+   if (client == m_active) {
++    discardRemoteMotion();
+     m_x = x;
+     m_y = y;
+   }
+@@ -1279,6 +1309,12 @@
+ 
+ void Server::handleSwitchWaitTimeout()
+ {
++  // A delayed crossing must not outlive the client or the original wait.
++  if (!m_switchWaitTimer || !m_switchComputer || !m_clientSet.contains(m_switchComputer)) {
++    stopSwitchWait();
++    stopSwitch();
++    return;
++  }
+   // ignore if mouse is locked to computer
+   if (isLockedToComputer()) {
+     LOG_VERBOSE("locked to computer");
+@@ -1410,6 +1446,7 @@
+ 
+ void Server::handleLockCursorToComputerEvent(const Event &event)
+ {
++  flushRemoteMotion();
+   const auto *info = static_cast<LockCursorToComputerInfo *>(event.getData());
+ 
+   // choose new state
+@@ -1487,6 +1524,7 @@
+ 
+ void Server::onScreensaver(bool activated)
+ {
++  flushRemoteMotion();
+   LOG_DEBUG("onScreenSaver %s", activated ? "activated" : "deactivated");
+ 
+   if (activated) {
+@@ -1540,6 +1578,7 @@
+ 
+ void Server::onKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang, const char *computers)
+ {
++  flushRemoteMotion();
+   LOG_VERBOSE("onKeyDown id=%d mask=0x%04x button=0x%04x lang=%s", id, mask, button, lang.c_str());
+   assert(m_active != nullptr);
+ 
+@@ -1563,6 +1602,7 @@
+ 
+ void Server::onKeyUp(KeyID id, KeyModifierMask mask, KeyButton button, const char *computers)
+ {
++  flushRemoteMotion();
+   LOG_VERBOSE("onKeyUp id=%d mask=0x%04x button=0x%04x", id, mask, button);
+   assert(m_active != nullptr);
+ 
+@@ -1586,6 +1626,7 @@
+ 
+ void Server::onKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang)
+ {
++  flushRemoteMotion();
+   LOG(
+       (CLOG_VERBOSE "onKeyRepeat id=%d mask=0x%04x count=%d button=0x%04x lang=\"%s\"", id, mask, count, button,
+        lang.c_str())
+@@ -1598,6 +1639,7 @@
+ 
+ void Server::onMouseDown(ButtonID id)
+ {
++  flushRemoteMotion();
+   LOG_VERBOSE("onMouseDown id=%d", id);
+   assert(m_active != nullptr);
+ 
+@@ -1607,6 +1649,7 @@
+ 
+ void Server::onMouseUp(ButtonID id)
+ {
++  flushRemoteMotion();
+   LOG_VERBOSE("onMouseUp id=%d", id);
+   assert(m_active != nullptr);
+ 
+@@ -1711,6 +1754,45 @@
+   return false;
+ }
+ 
++void Server::cancelMotionTimer()
++{
++  if (m_motionTimer) {
++    m_events->deleteTimer(m_motionTimer);
++    m_motionTimer = nullptr;
++  }
++}
++
++void Server::discardRemoteMotion()
++{
++  cancelMotionTimer();
++  m_remoteMotion.reset();
++}
++
++void Server::flushRemoteMotion()
++{
++  if (!m_motionTimer)
++    return;
++  cancelMotionTimer();
++  const auto point = m_remoteMotion.take(RemoteMotion::Clock::now());
++  if (point && m_active && m_active != m_primaryClient)
++    m_active->mouseMove(point->x, point->y);
++}
++
++void Server::queueRemoteMotion(int32_t x, int32_t y)
++{
++  if (!m_remoteMotion.enabled()) {
++    m_active->mouseMove(x, y);
++    return;
++  }
++  const auto now = RemoteMotion::Clock::now();
++  if (auto point = m_remoteMotion.offer({x, y}, now)) {
++    cancelMotionTimer();
++    m_active->mouseMove(point->x, point->y);
++  } else if (!m_motionTimer) {
++    m_motionTimer = m_events->newOneShotTimer(m_remoteMotion.waitSeconds(now), this);
++  }
++}
++
+ void Server::onMouseMoveSecondary(int32_t dx, int32_t dy)
+ {
+   LOG_VERBOSE("mouse move on secondary: %+d,%+d", dx, dy);
+@@ -1743,6 +1825,7 @@
+   // have no idea where it really is.
+   if (m_relativeMoves && isLockedToComputerServer()) {
+     LOG_VERBOSE("relative move on %s by %d,%d", getName(m_active).c_str(), dx, dy);
++    flushRemoteMotion();
+     m_active->mouseRelativeMove(dx, dy);
+     return;
+   }
+@@ -1878,13 +1961,14 @@
+     // warp cursor if it moved.
+     if (m_x != xOld || m_y != yOld) {
+       LOG_VERBOSE("move on %s to %d,%d", getName(m_active).c_str(), m_x, m_y);
+-      m_active->mouseMove(m_x, m_y);
++      queueRemoteMotion(m_x, m_y);
+     }
+   }
+ }
+ 
+ void Server::onMouseWheel(int32_t xDelta, int32_t yDelta)
+ {
++  flushRemoteMotion();
+   LOG_VERBOSE("onMouseWheel %+d,%+d", xDelta, yDelta);
+   assert(m_active != nullptr);
+ 
+@@ -2032,6 +2116,10 @@
+ 
+ void Server::forceLeaveClient(const BaseClientProxy *client)
+ {
++  if (m_switchComputer == client)
++    stopSwitch();
++  if (client == m_active)
++    discardRemoteMotion();
+   if (const auto *active = (m_activeSaver != nullptr) ? m_activeSaver : m_active; active == client) {
+     // record new position (center of primary computer)
+     m_primaryClient->getCursorCenter(m_x, m_y);
+--- a/src/lib/deskflow/win32/AppUtilWindows.cpp
++++ b/src/lib/deskflow/win32/AppUtilWindows.cpp
+@@ -4,6 +4,7 @@
+  * SPDX-FileCopyrightText: (C) 2012 - 2025 Synergy App Ltd
+  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
+  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
++ * Modified by Deskflow Monitor Switch contributors, 2026-12-31 UTC. Reduce input thread contention.
+  */
+ 
+ #include "deskflow/win32/AppUtilWindows.h"
+@@ -109,7 +110,9 @@
+   ArchMiscWindows::setInstanceWin32(GetModuleHandle(nullptr));
+ 
+   MSWindowsComputer::init(ArchMiscWindows::instanceWin32());
+-  Thread::getCurrentThread().setPriority(-14);
++  // Normal process class, above-normal input thread. Avoid realtime contention
++  // with desktop composition and the radio transport on the same computer.
++  Thread::getCurrentThread().setPriority(-1);
+ 
+   StartupFunc startup;
+   if (ArchMiscWindows::wasLaunchedAsService()) {
+--- a/src/lib/platform/MSWindowsComputer.cpp
++++ b/src/lib/platform/MSWindowsComputer.cpp
+@@ -4,6 +4,7 @@
+  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
+  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
+  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
++ * Modified by Deskflow Monitor Switch contributors, 2026-12-31 UTC. Avoid redundant cursor warps and omit local build paths.
+  */
+ 
+ #include "platform/MSWindowsComputer.h"
+@@ -31,6 +32,7 @@
+ #include <Shlobj.h>
+ #include <algorithm>
+ #include <comutil.h>
++#include <cstdlib>
+ #include <string.h>
+ 
+ // suppress warning about GetVersionEx, which is used indirectly in this
+@@ -825,7 +827,7 @@
+ {
+   ClipboardInfo *info = (ClipboardInfo *)malloc(sizeof(ClipboardInfo));
+   if (info == nullptr) {
+-    LOG_ERR("malloc failed on %s:%s", __FILE__, __LINE__);
++    LOG_ERR("malloc failed in MSWindowsComputer.cpp at line %d", __LINE__);
+     return;
+   }
+   info->m_id = id;
+@@ -1251,8 +1253,18 @@
+     // center on the server computer. if we don't do this, then the mouse
+     // will always try to return to the original entry point on the
+     // secondary computer.
+-    LOG_VERBOSE("centering cursor on motion: %+d,%+d", m_xCenter, m_yCenter);
+-    warpCursorNoFlush(m_xCenter, m_yCenter);
++    // The relay hook normally consumes the motion before it moves the
++    // local cursor. Posting a redundant PRE/POST warp in that case can
++    // discard real high-rate movements queued between the two messages.
++    // Only skip a warp when Windows confirms the cursor is already anchored.
++    static const bool avoidRedundantWarp =
++        std::getenv("DESKFLOW_REMOTE_MOUSE_HZ") && !std::getenv("DESKFLOW_ALWAYS_WARP");
++    POINT current{};
++    if (avoidRedundantWarp && getThisCursorPos(&current) && current.x == m_xCenter && current.y == m_yCenter) {
++      saveMousePosition(m_xCenter, m_yCenter);
++    } else {
++      warpCursorNoFlush(m_xCenter, m_yCenter);
++    }
+ 
+     // examine the motion.  if it's about the distance
+     // from the center of the computer to an edge then
+@@ -1260,7 +1272,12 @@
+     // ignore (see warpCursorNoFlush() for a further
+     // description).
+     static int32_t bogusZoneSize = 10;
+-    if (-x + bogusZoneSize > m_xCenter - m_x || x + bogusZoneSize > m_x + m_w - m_xCenter ||
++    // The warp target is the primary monitor's centre, not the centre of
++    // the whole virtual desktop. Reject mirrored warp artifacts on both axes.
++    const bool warpDelta = m_multimon &&
++        ((m_xCenter > bogusZoneSize && std::abs(std::abs(x) - m_xCenter) < bogusZoneSize) ||
++         (m_yCenter > bogusZoneSize && std::abs(std::abs(y) - m_yCenter) < bogusZoneSize));
++    if (warpDelta || -x + bogusZoneSize > m_xCenter - m_x || x + bogusZoneSize > m_x + m_w - m_xCenter ||
+         -y + bogusZoneSize > m_yCenter - m_y || y + bogusZoneSize > m_y + m_h - m_yCenter) {
+ 
+       LOG_DEBUG("dropped bogus delta motion: %+d,%+d", x, y);

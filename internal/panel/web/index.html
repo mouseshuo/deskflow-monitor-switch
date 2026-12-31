@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Deskflow Monitor Switch</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand"><img src="/icon.svg" width="36" height="36" alt=""><span>Deskflow <b>Monitor Switch</b></span></div>
+    <div class="tools">
+      <button id="try" class="quiet" hidden></button>
+      <button id="language" class="outline" lang="en">EN</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="waiting" role="status" data-t="connecting">正在连接本机控制器…</div>
+  <div id="content" hidden>
+    <div class="notice" id="sandbox" hidden>
+      <span class="demo-dot"></span><strong data-t="demo"></strong><span data-t="demoHelp"></span>
+    </div>
+    <div id="notices" aria-live="polite"></div>
+    <nav aria-label="Panel">
+      <button id="go-main" class="tab" data-t="switcher"></button>
+      <button id="go-edit" class="tab" data-t="settings"></button>
+      <div id="os"></div>
+    </nav>
+    <section id="main-view" hidden>
+      <div class="line head">
+        <div class="identity"><h1 id="display-name"></h1><span class="subtitle" id="mode"></span></div>
+        <button class="outline" id="probe" data-t="probe"></button>
+      </div>
+      <div class="grids">
+        <button id="local" class="source" type="button">
+          <span class="mini"><span class="index">01</span><span class="state"></span></span>
+          <span class="art" aria-hidden="true"><span class="monitor"><span class="wall"></span></span></span>
+          <strong class="label"></strong><span class="port"></span>
+        </button>
+        <button id="remote" class="source" type="button">
+          <span class="mini"><span class="index">02</span><span class="state"></span></span>
+          <span class="art" aria-hidden="true"><span class="monitor"><span class="wall"></span></span></span>
+          <strong class="label"></strong><span class="port"></span>
+        </button>
+      </div>
+      <div id="session" class="line status" role="status">
+        <div class="indicate"><span class="dot"></span><div><strong id="feedback"></strong><p id="focus"></p></div></div>
+        <div class="buttons"><button id="confirm" class="primary" data-t="confirm" hidden></button><button id="pause" class="outline"></button></div>
+      </div>
+      <div id="play" class="line" hidden><span data-t="move"></span><div class="buttons"><button class="outline" id="demo-local" data-t="local"></button><button class="outline" id="demo-remote" data-t="remote"></button></div></div>
+      <p class="hint" id="guide"></p>
+    </section>
+    <section id="edit-view" hidden>
+      <div class="head"><h1 data-t="setup"></h1><p class="subtitle" data-t="setupHint"></p></div>
+      <form id="setup">
+        <fieldset>
+          <div class="line"><label for="display" data-t="monitor"></label><button type="button" id="scan" class="text" data-t="scan"></button></div>
+          <select id="display" required></select>
+          <p class="hint" id="scan-message" role="status"></p>
+          <div class="grids fields">
+            <label><span data-t="localLabel"></span><input id="local-label" maxlength="48" autocomplete="off"></label>
+            <label><span data-t="remoteLabel"></span><input id="remote-label" maxlength="48" autocomplete="off"></label>
+            <label><span data-t="localPort"></span><select id="local-code"></select></label>
+            <label><span data-t="remotePort"></span><select id="remote-code"></select></label>
+            <label id="local-extra" hidden><span data-t="custom"></span><input type="number" min="1" max="255" id="local-custom"></label>
+            <label id="remote-extra" hidden><span data-t="custom"></span><input type="number" min="1" max="255" id="remote-custom"></label>
+          </div>
+          <p class="hint" data-t="codesHint"></p>
+        </fieldset>
+        <fieldset>
+          <label for="trigger" data-t="trigger"></label>
+          <div class="segments" id="trigger">
+            <label><input type="radio" name="trigger" value="click"><span data-t="click"></span></label>
+            <label><input type="radio" name="trigger" value="follow"><span data-t="follow"></span></label>
+            <label><input type="radio" name="trigger" value="manual"><span data-t="manual"></span></label>
+          </div>
+          <p class="hint" id="trigger-help"></p>
+          <div id="automatic">
+            <label><span data-t="log"></span><input id="log" spellcheck="false" autocomplete="off" maxlength="4096"></label>
+            <p class="hint" data-t="logHelp"></p>
+            <div class="grids fields">
+              <label><span data-t="host"></span><input id="host" maxlength="255" autocomplete="off"></label>
+              <label><span data-t="client"></span><input id="peer" maxlength="255" autocomplete="off"></label>
+            </div>
+          </div>
+          <div class="row"><label for="cool" data-t="cool"></label><div class="unit"><input id="cool" type="number" min="100" max="10000" step="1" required> ms</div></div>
+          <label id="guard-row" class="row"><span data-t="guard"></span><input type="checkbox" id="guard"></label>
+          <label id="keys-row" class="row"><span data-t="keys"></span><input type="checkbox" id="keys"></label>
+        </fieldset>
+        <div class="line submit"><span id="save-message" role="status"></span><button type="submit" id="save" class="primary" data-t="save"></button></div>
+      </form>
+      <label id="login-row" class="row" hidden><span data-t="login"></span><input type="checkbox" id="login"></label>
+    </section>
+    <footer>
+      <span id="version"></span>
+      <button id="quit" class="quiet" data-t="quit"></button>
+    </footer>
+  </div>
+</main>
+<div id="toast" role="status" hidden></div>
+</body></html>

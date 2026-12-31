@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>KTC Direct</string>
+<key>CFBundleName</key><string>KTC Direct</string>
+<key>CFBundleIdentifier</key><string>io.github.mouseshuo.ktc-deskflow-direct</string>
+<key>CFBundleExecutable</key><string>KtcDirect</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSUIElement</key><true/>
+<key>NSBluetoothAlwaysUsageDescription</key><string>用蓝牙直连你的 Windows 电脑，测试延迟并传输 Deskflow 已加密的键鼠连接。</string>
+<key>NSBluetoothPeripheralUsageDescription</key><string>用蓝牙连接你的 Windows 电脑。</string>
+</dict></plist>
