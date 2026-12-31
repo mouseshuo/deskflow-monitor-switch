@@ -116,6 +116,10 @@ func Load(path string) (Info, error) {
 // descriptor. Another CLI invocation may hold the lock temporarily without
 // starting a server, including a status check racing the very first launch.
 func Connect(ctx context.Context, path string) (*Lease, Info, error) {
+	return connect(ctx, path, Load)
+}
+
+func connect(ctx context.Context, path string, readInfo func(string) (Info, error)) (*Lease, Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	tick := time.NewTicker(35 * time.Millisecond)
@@ -129,7 +133,7 @@ func Connect(ctx context.Context, path string) (*Lease, Info, error) {
 			return lease, Info{}, nil
 		}
 		if errors.Is(err, ErrRunning) {
-			info, loadErr := Load(path)
+			info, loadErr := readInfo(path)
 			if loadErr == nil {
 				return nil, info, nil
 			}

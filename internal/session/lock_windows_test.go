@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -9,6 +10,8 @@ import (
 	"time"
 )
 
+// Keep the lease and publication real. Inject only the intermittent read
+// result, as a file system or filter can complete an exclusive read directly.
 func TestConnectDuringSharingConflict(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "profile")
 	lease, err := Acquire(path)
@@ -20,31 +23,33 @@ func TestConnectDuringSharingConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, err := syscall.UTF16PtrFromString(path + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Simulate an exclusive Windows handle on an otherwise valid descriptor.
-	h, err := syscall.CreateFile(name, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = Load(path); !sharingConflict(err) {
-		syscall.CloseHandle(h)
-		t.Fatalf("expected sharing violation, got %v", err)
-	}
-	done := make(chan error, 1)
-	time.AfterFunc(110*time.Millisecond, func() { done <- syscall.CloseHandle(h) })
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	duplicate, info, err := Connect(ctx, path)
-	if closeErr := <-done; closeErr != nil {
-		t.Fatal(closeErr)
-	}
-	if err != nil || duplicate != nil || info != expected {
-		t.Fatalf("failed to retry descriptor read: %v", err)
-	}
-	if sharingConflict(os.ErrPermission) || sharingConflict(syscall.ERROR_ACCESS_DENIED) {
-		t.Fatal("access denied should fail immediately")
+	for _, tc := range []struct {
+		errno     syscall.Errno
+		wantReads int
+	}{
+		{syscall.Errno(32), 3}, // ERROR_SHARING_VIOLATION
+		{syscall.Errno(33), 3}, // ERROR_LOCK_VIOLATION
+		{syscall.ERROR_ACCESS_DENIED, 1},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		reads := 0
+		duplicate, info, gotErr := connect(ctx, path, func(name string) (Info, error) {
+			reads++
+			if reads < 3 {
+				return Info{}, &os.PathError{Op: "open", Path: name + ".json", Err: tc.errno}
+			}
+			return Load(name)
+		})
+		cancel()
+		if duplicate != nil || reads != tc.wantReads {
+			t.Fatalf("errno %d: reads=%d, want %d, err=%v", tc.errno, reads, tc.wantReads, gotErr)
+		}
+		if tc.wantReads == 1 {
+			if !errors.Is(gotErr, tc.errno) {
+				t.Fatalf("permission error changed: %v", gotErr)
+			}
+		} else if gotErr != nil || info != expected {
+			t.Fatalf("failed to retry descriptor read: %v", gotErr)
+		}
 	}
 }
