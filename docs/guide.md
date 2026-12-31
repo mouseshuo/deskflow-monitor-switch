@@ -95,6 +95,8 @@ deskflow-switch configure --monitor "ID_FROM_LIST" --local 15 --remote 18 \
 
 **列表为空或读不到输入源。** 检查显示器菜单中的 DDC/CI，尝试直接接线，避开可能不透传 DDC 的扩展坞。Windows 先使用扩展桌面模式。Linux 要求当前用户有 I²C 设备访问权限。macOS 列表由系统显示器信息生成，能列出设备并不保证能读取 VCP 0x60。可使用另一台能读取输入源的电脑作为控制端。
 
+**共享鼠标的滚轮方向和触控板习惯不同。** 在 Mac 的 Deskflow 客户端中单独调整纵向滚轮反转选项（`invertYScroll`）。这项设置只影响 Deskflow 收到的纵向滚动。要保持触控板的原有方向，请保留 macOS 的自然滚动设置。
+
 **Wayland 没有全局左键。** 可在桌面快捷键中绑定 `deskflow-switch confirm`，或改成跟随模式。X11 左键确认需要 Python 3、libX11 和 libXi。桌面没有托盘支持时，重新运行程序可打开面板。
 
 **原来的 KTC 托盘正在运行。** 如需继续用蓝牙增强包，保留原托盘即可。若要改用通用版，先从托盘退出原程序，再启动通用版。退出原托盘会同时停止由它管理的蓝牙辅助程序和自定义 Deskflow 核心。

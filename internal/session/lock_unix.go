@@ -15,3 +15,5 @@ func tryLock(f *os.File) error {
 	}
 	return err
 }
+
+func sharingConflict(error) bool { return false }

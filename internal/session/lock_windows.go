@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"os"
 	"syscall"
 	"unsafe"
@@ -18,4 +19,14 @@ func tryLock(file *os.File) error {
 		return ErrRunning
 	}
 	return err
+}
+
+// A reader can briefly race Windows finalizing the atomic session rename.
+// Treat sharing and lock conflicts as transient, never access denials.
+func sharingConflict(err error) bool {
+	const (
+		errorSharingViolation = syscall.Errno(32)
+		errorLockViolation    = syscall.Errno(33)
+	)
+	return errors.Is(err, errorSharingViolation) || errors.Is(err, errorLockViolation)
 }

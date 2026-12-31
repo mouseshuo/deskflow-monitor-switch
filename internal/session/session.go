@@ -125,14 +125,18 @@ func Connect(ctx context.Context, path string) (*Lease, Info, error) {
 			return nil, Info{}, fmt.Errorf("waiting for the local controller: %w", err)
 		}
 		lease, err := Acquire(path)
-		if !errors.Is(err, ErrRunning) {
-			return lease, Info{}, err
-		}
-		info, err := Load(path)
 		if err == nil {
-			return nil, info, nil
+			return lease, Info{}, nil
 		}
-		if !errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, ErrRunning) {
+			info, loadErr := Load(path)
+			if loadErr == nil {
+				return nil, info, nil
+			}
+			if !errors.Is(loadErr, os.ErrNotExist) && !sharingConflict(loadErr) {
+				return nil, Info{}, loadErr
+			}
+		} else if !sharingConflict(err) {
 			return nil, Info{}, err
 		}
 		select {
