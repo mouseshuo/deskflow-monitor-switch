@@ -1,5 +1,11 @@
 # Change log
 
+## [1.0.1](https://github.com/mouseshuo/deskflow-monitor-switch/releases/tag/v1.0.1)
+
+- 修复通过 UU 远程操作 Windows 时，键鼠可能意外切到 Mac 的问题。KTC 托盘检测到远程会话后会暂停自动切屏、托管的 Smooth 内核和蓝牙转发。仅在后台运行 UU 不会触发暂停。
+- 连续 5 秒未检测到远程连接后，托盘自动恢复共享。短暂重连会重新计时。托盘启动时也会先检查远程状态。
+- 增加远程会话检测、短暂断线、重连和恢复计时测试。通用版的切屏行为保持不变。
+
 ## [1.0.0](https://github.com/mouseshuo/deskflow-monitor-switch/releases/tag/v1.0.0)
 
 首次公开发布，包含跨平台切屏工具和独立的 KTC 增强包。

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace KtcDeskflowSwitch
@@ -881,19 +882,20 @@ namespace KtcDeskflowSwitch
             catch (Exception ex) { AppLogger.Log("Bluetooth startup: " + ex.Message); }
         }
 
-        public static void Stop()
+        public static bool Stop()
         {
             try
             {
                 using (var p = Running())
                 {
-                    if (p == null) return;
+                    if (p == null) return true;
                     File.WriteAllText(StopFile, "stop");
-                    if (p.WaitForExit(2800)) File.Delete(StopFile);
-                    else AppLogger.Log("Bluetooth helper is finishing its current connection");
+                    if (p.WaitForExit(2800)) { File.Delete(StopFile); return true; }
+                    AppLogger.Log("Bluetooth helper is finishing its current connection");
                 }
             }
             catch (Exception ex) { AppLogger.Log("Bluetooth shutdown: " + ex.Message); }
+            return false;
         }
 
         public static string Status()
@@ -1004,7 +1006,12 @@ namespace KtcDeskflowSwitch
         private readonly UuGuard _guard;
         private readonly HandoffHint _hint;
         private bool _exitLink;
-        private readonly DesktopCore _desktopCore;
+        private DesktopCore _desktopCore;
+        private readonly RemoteSessionProbe _remoteProbe = new RemoteSessionProbe();
+        private readonly SessionGate _gate = new SessionGate();
+        private readonly System.Windows.Forms.Timer _sessionTimer = new System.Windows.Forms.Timer { Interval = 1 };
+        private volatile bool _remotePaused = true;
+        private bool _stopped, _closing, _checking, _probeFailed, _watcherStarted;
 
         private readonly ToolStripMenuItem _miStatus;
         private readonly ToolStripMenuItem _miLogStatus;
@@ -1099,8 +1106,9 @@ namespace KtcDeskflowSwitch
             if (DesktopCore.Enabled) menu.Items.Add(miDesktop);
             menu.Opening += (s,e) =>
             {
-                miConnection.Text = LinkProcess.Status();
-                miDesktop.Text = _desktopCore.Status;
+                miConnection.Text = _remotePaused ? "远程保护 · 暂停跨机切换" : LinkProcess.Status();
+                miDesktop.Text = _desktopCore != null ? _desktopCore.Status :
+                    (_stopped ? "键鼠共享已暂停，断开后自动恢复" : "正在检查键鼠共享状态");
             };
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(miSwitchWin);
@@ -1129,7 +1137,8 @@ namespace KtcDeskflowSwitch
             if (LinkProcess.Installed)
             {
                 var start = new ToolStripMenuItem("启动蓝牙直连");
-                start.Click += (s,e) => LinkProcess.Start();
+                menu.Opening += (s,e) => start.Enabled = !_remotePaused;
+                start.Click += (s,e) => { if (!_remotePaused) LinkProcess.Start(); };
                 menu.Items.Add(start);
             }
             menu.Items.Add(new ToolStripSeparator());
@@ -1161,15 +1170,86 @@ namespace KtcDeskflowSwitch
             _watcher = new DeskflowLogWatcher(_cfg.LogPath);
             _watcher.ScreenSideChanged += OnDeskflowSideChanged;
             _watcher.ActiveLogPathChanged += (p) => SafeUpdateTrayUi();
-            _guard = new UuGuard(cfg, () => !_cursorOnMac, SafeUpdateTrayUi);
-            _hint = new HandoffHint(() => _cursorOnMac && _currentInput == _cfg.WinInput && _cfg.HandoffHint
+            _guard = new UuGuard(cfg, () => !_remotePaused && !_cursorOnMac, SafeUpdateTrayUi);
+            _hint = new HandoffHint(() => !_remotePaused && _cursorOnMac && _currentInput == _cfg.WinInput && _cfg.HandoffHint
                 && _cfg.Enabled && _cfg.TriggerMode == "click", () => _ddc.LastDetectedDevice);
             _workerThread.Start();
-            _watcher.Start();
-            _desktopCore = new DesktopCore(() => !_cursorOnMac && _currentInput == _cfg.WinInput && !_guard.Active);
-            LinkProcess.Start();
+            // Probe before starting anything, including on an upgrade inside a live session.
+            _sessionTimer.Tick += CheckRemote;
+            _sessionTimer.Start();
 
             UpdateTrayUi();
+        }
+
+        private async void CheckRemote(object sender, EventArgs args)
+        {
+            _sessionTimer.Stop();
+            _checking = true;
+            try
+            {
+                string reason = null;
+                bool? connected = null;
+                try
+                {
+                    reason = await Task.Run(() => _remoteProbe.Read());
+                    connected = reason != null;
+                    if (_probeFailed) AppLogger.Log("Remote session probe recovered");
+                    _probeFailed = false;
+                }
+                catch (Exception ex)
+                {
+                    if (!_probeFailed) AppLogger.Log("Remote session probe: " + ex.Message);
+                    _probeFailed = true;
+                }
+                if (_closing) return;
+                bool pause = _gate.Update(connected, _clock.ElapsedMilliseconds);
+                if (pause && !_stopped)
+                {
+                    lock (_stateLock)
+                    {
+                        _remotePaused = true;
+                        _cursorOnMac = false;
+                        _needsCheck = true;
+                        if (!_pendingForce) _pendingTarget = null;
+                    }
+                    _hint.Cancel();
+                    _guard.Refresh();
+                    // Disable the crash/reconnect watchdog before stopping its core.
+                    if (_desktopCore != null) { _desktopCore.Dispose(); _desktopCore = null; }
+                    AppLogger.Log("Suspending sharing: " + (reason ?? "checking remote session"));
+                    SafeUpdateTrayUi();
+                    _stopped = await Task.Run(() =>
+                    {
+                        bool coreStopped = DesktopCore.StopOwned();
+                        bool linkStopped = LinkProcess.Stop();
+                        return coreStopped && linkStopped;
+                    });
+                    AppLogger.Log(_stopped ? "Remote guard: sharing paused" : "Remote guard: retrying pause");
+                    SafeUpdateTrayUi();
+                }
+                else if (!pause && _remotePaused)
+                {
+                    AppLogger.Log("Remote guard: local session, starting sharing");
+                    _desktopCore = new DesktopCore(() => !_remotePaused && !_cursorOnMac &&
+                        _currentInput == _cfg.WinInput && !_guard.Active);
+                    LinkProcess.Start();
+                    _stopped = false;
+                    _remotePaused = false;
+                    if (!_watcherStarted) { _watcher.Start(); _watcherStarted = true; }
+                    SafeUpdateTrayUi();
+                }
+            }
+            catch (Exception ex) { AppLogger.Log("Remote guard: " + ex.Message); }
+            finally
+            {
+                _checking = false;
+                if (_closing) _remoteProbe.Dispose();
+                else
+                {
+                    _sessionTimer.Interval = _remotePaused && !_stopped ? 2000 : 500;
+                    _sessionTimer.Start();
+                }
+            }
         }
 
         private void SetTriggerMode(string mode)
@@ -1186,6 +1266,7 @@ namespace KtcDeskflowSwitch
             bool changed;
             lock (_stateLock)
             {
+                if (_remotePaused) return;
                 changed = _cursorOnMac != isOnMac;
                 _cursorOnMac = isOnMac;
                 if (changed || initial) _needsCheck = true;
@@ -1200,7 +1281,7 @@ namespace KtcDeskflowSwitch
                 {
                     _uiInvoker.BeginInvoke((Action)delegate
                     {
-                        if (_cursorOnMac != isOnMac) return;
+                        if (_remotePaused || _cursorOnMac != isOnMac) return;
                         if (isOnMac)
                         {
                             if (_cfg.HandoffHint && _currentInput == _cfg.WinInput) _hint.Arm();
@@ -1241,7 +1322,7 @@ namespace KtcDeskflowSwitch
 
         private void OnPhysicalLeftClick(string source)
         {
-            if (!_cfg.Enabled || _cfg.TriggerMode != "click") return;
+            if (_remotePaused || !_cfg.Enabled || _cfg.TriggerMode != "click") return;
             if (_guard != null && _guard.Active && _currentInput == _cfg.WinInput) return;
             // Do not infer the destination from the API that saw the mouse. Both
             // sides use the same USB receiver. Read through any pending handoff.
@@ -1298,6 +1379,7 @@ namespace KtcDeskflowSwitch
         {
             lock (_stateLock)
             {
+                if (_remotePaused && !force) return;
                 _pendingTarget = targetInput;
                 _pendingForce = force;
                 _pendingReason = reason;
@@ -1335,7 +1417,8 @@ namespace KtcDeskflowSwitch
                 // while the monitor is still settling on the previous input.
                 Func<bool> canceled = delegate
                 {
-                    lock (_stateLock) return _stopWorker || (_pendingTarget.HasValue && _pendingTarget != target) || (!force && !_cfg.Enabled);
+                    lock (_stateLock) return _stopWorker || (_pendingTarget.HasValue && _pendingTarget != target) ||
+                        (!force && (_remotePaused || !_cfg.Enabled));
                 };
                 try
                 {
@@ -1388,19 +1471,21 @@ namespace KtcDeskflowSwitch
             string sideLabel = _cursorOnMac ? "Mac" : "Windows";
 
             _miStatus.Text = string.Format("光标: {0} | KTC中屏: {1}", sideLabel, inputLabel) +
-                (_guard != null && _guard.Active ? " | UU 远程优先" : "");
+                (_remotePaused ? " | 远程保护" : _guard != null && _guard.Active ? " | UU 远程优先" : "");
 
             string logPath = _watcher != null ? _watcher.ActiveLogPath : null;
-            _miLogStatus.Text = string.IsNullOrEmpty(logPath) ? "Deskflow 日志未连接" : "Deskflow 日志已连接";
+            _miLogStatus.Text = _remotePaused ? (DesktopCore.Enabled ? "断开远程连接后自动恢复共享" : "独立运行的 Deskflow 服务仍可共享键鼠") :
+                string.IsNullOrEmpty(logPath) ? "Deskflow 日志未连接" : "Deskflow 日志已连接";
 
-            if (!_cfg.Enabled)
+            if (_remotePaused || !_cfg.Enabled)
                 _tray.Icon = _iconPaused;
             else if (_currentInput == _cfg.MacInput)
                 _tray.Icon = _iconMac;
             else
                 _tray.Icon = _iconWin;
 
-            string tip = "KTC · 控制 " + sideLabel + " · 显示 " + inputLabel;
+            string tip = _remotePaused ? (_stopped ? (DesktopCore.Enabled ? "KTC · 远程保护 · 键鼠共享已暂停" : "KTC · 远程保护 · 自动切屏已暂停") : "KTC · 正在检查键鼠共享状态")
+                                       : "KTC · 控制 " + sideLabel + " · 显示 " + inputLabel;
             if (tip.Length > 63) tip = tip.Substring(0, 63);
             _tray.Text = tip;
         }
@@ -1438,6 +1523,9 @@ namespace KtcDeskflowSwitch
 
         protected override void ExitThreadCore()
         {
+            _closing = true;
+            _sessionTimer.Dispose();
+            if (!_checking) _remoteProbe.Dispose();
             if (_guard != null) _guard.Dispose();
             if (_hint != null) _hint.Dispose();
             _stopWorker = true;
@@ -1531,7 +1619,7 @@ namespace KtcDeskflowSwitch
                     var cfg = AppConfig.Load(configPath);
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
-                    AppLogger.Log("=== KTC tray v2.5 pid=" + Process.GetCurrentProcess().Id + " mode=" + cfg.TriggerMode + " ===");
+                    AppLogger.Log("=== KTC tray v2.6 pid=" + Process.GetCurrentProcess().Id + " mode=" + cfg.TriggerMode + " ===");
                     Application.Run(new TrayApp(cfg));
                     AppLogger.Log("KTC tray stopped");
                     return 0;

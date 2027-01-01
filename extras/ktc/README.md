@@ -36,6 +36,14 @@ Get-Content -LiteralPath "$dir\switch.log" -Tail 3
 
 托盘的登录启动可以用 `.\install-autostart.ps1` 开启，用 `.\uninstall-autostart.ps1` 关闭。首次安装时也可以运行 `.\install-ktc.ps1 -Login`。安装路径是 `%LOCALAPPDATA%\KtcDeskflowSwitch`。
 
+## 远程保护与升级
+
+从 v1.0.1 起，其他设备通过 UU 远程连入 Windows 时，KTC 托盘自动暂停切屏、托管的 Smooth 内核和蓝牙转发。游戏在前台时保护仍然有效。手动切换输入源的快捷键可继续使用。托盘不会停止原版 Deskflow 服务，使用原版服务时，键鼠仍可能通过网络共享。
+
+托盘在启动和运行期间检查当前 Windows 远程桌面标记，以及本次登录中的 UU 被控进程和会话信号，包括 UU 虚拟屏、显示缓存文件的修改时间和可用时的 NVIDIA 编码会话。仅有 UU 常驻进程不会触发保护。连续 5 秒未检测到远程会话后，托盘开始恢复共享。重新连入会取消恢复计时。可在托盘的运行日志里查找 `Remote guard` 核对状态。原有的 `guard_uu` 选项单独控制本机作为主控端时的左侧边缘保护。
+
+**从公开版 v1.0.0 升级**时，在本机退出 Windows 的 KTC 托盘，将新增强包里的 `KtcDeskflowSwitch.exe` 复制到 `%LOCALAPPDATA%\KtcDeskflowSwitch` 覆盖同名文件，再启动该文件。保留配置、配对文件和原有的公开版 Smooth 内核。无需在 Mac 上重新配对。
+
 ## 2. 按需启用经典蓝牙
 
 两台电脑在同一 Wi-Fi 下无法互访时，可以让蓝牙承载 Deskflow 的 TLS 连接。鼠标调度模块可单独使用。
@@ -90,4 +98,4 @@ open "$HOME/Applications/KTC Direct.app"
 
 发布包的 `source` 目录含完整的 [Deskflow 上游源码归档](https://github.com/deskflow/deskflow/commit/f9db2f5d1c0c052c39f6ecb257d1f1b244fcae84)、补丁、调度器、托盘、蓝牙辅助程序和构建脚本。补丁在 2026 年 12 月 31 日（UTC）修改了鼠标事件调度、Windows 光标归位和构建标识。修改版为 `1.27.0.43 (f9db2f5d-ktc4)`，由本项目维护。许可见 `LICENSE`、`smooth/LICENSE_EXCEPTION` 和上游归档内的 `LICENSES`。
 
-从源码重建时，将 `DESKFLOW_SOURCE_ARCHIVE` 指向 `source/deskflow-f9db2f5d.tar.gz`。详见[构建说明](https://github.com/mouseshuo/deskflow-monitor-switch/blob/v1.0.0/docs/build.md)。
+从源码重建时，将 `DESKFLOW_SOURCE_ARCHIVE` 指向 `source/deskflow-f9db2f5d.tar.gz`。详见[构建说明](https://github.com/mouseshuo/deskflow-monitor-switch/blob/v1.0.1/docs/build.md)。

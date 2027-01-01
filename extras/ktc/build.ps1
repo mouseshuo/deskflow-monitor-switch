@@ -11,7 +11,7 @@ $cfg = Join-Path $dir 'config.ini'
 $staging = Join-Path $dir ('tray-' + [guid]::NewGuid().ToString('N') + '.exe')
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 try {
-    & $csc /nologo /platform:x64 /target:winexe /optimize+ /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/out:$staging" $source (Join-Path $PSScriptRoot "smooth\DesktopCore.cs")
+    & $csc /nologo /platform:x64 /target:winexe /optimize+ /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/out:$staging" $source (Join-Path $PSScriptRoot "RemoteSession.cs") (Join-Path $PSScriptRoot "smooth\DesktopCore.cs")
     if ($LASTEXITCODE -ne 0) { throw 'Build failed. The previous version is still running.' }
     Copy-Item -LiteralPath $staging -Destination $dist -Force
     if ($Install) {

@@ -10,13 +10,13 @@
 
 ## 下载
 
-| 系统 | v1.0.0 | 启动方式 |
+| 系统 | v1.0.1 | 启动方式 |
 | --- | --- | --- |
-| Windows 10 / 11 | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-windows-amd64.exe) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-windows-arm64.exe) | 将 EXE 放在当前用户可访问的本地目录，双击运行 |
-| macOS 14 及以上 | [通用版，支持 Apple 芯片和 Intel](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-macos-universal.zip) | 解压后把整个应用移到「应用程序」 |
-| Linux | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-linux-amd64.tar.gz) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-linux-arm64.tar.gz) | 解压后运行 `./deskflow-switch`，可用 `sh install.sh` 添加应用菜单项 |
+| Windows 10 / 11 | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-windows-amd64.exe) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-windows-arm64.exe) | 将 EXE 放在当前用户可访问的本地目录，双击运行 |
+| macOS 14 及以上 | [通用版，支持 Apple 芯片和 Intel](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-macos-universal.zip) | 解压后把整个应用移到「应用程序」 |
+| Linux | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-linux-amd64.tar.gz) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-linux-arm64.tar.gz) | 解压后运行 `./deskflow-switch`，可用 `sh install.sh` 添加应用菜单项 |
 
-[SHA-256 校验值](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/SHA256SUMS.txt) · [可选的 KTC 增强包](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-ktc-kit.zip)
+[SHA-256 校验值](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/SHA256SUMS.txt) · [可选的 KTC 增强包](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-ktc-kit.zip)
 
 Windows 版未使用商业代码签名证书。macOS 版使用本地签名，未经过 Apple 公证。系统可能提示无法验证开发者。可按[构建说明](docs/build.md)自行编译。
 
@@ -49,6 +49,8 @@ Windows 版未使用商业代码签名证书。macOS 版使用本地签名，未
 ## 键鼠延迟和蓝牙
 
 通用版只负责切屏，不传输键鼠数据。若两台电脑在同一 Wi-Fi 下无法互访，可以查看 [KTC 增强包的安装说明](extras/ktc/README.md)。增强包适用于 Windows x64 服务端和 Mac 客户端，提供经典蓝牙连接、切屏提示和可选的鼠标调度模块。
+
+从 v1.0.1 起，使用 KTC 增强包的 Smooth 模式时，其他设备通过 UU 远程连入 Windows 会自动暂停键鼠共享和自动切屏。断开 5 秒后开始恢复。详见[远程保护与升级](extras/ktc/README.md#远程保护与升级)。
 
 已有 KTC 托盘时，请保留现有配对文件，只运行一个切屏控制器。通用版检测到原托盘后会阻止切屏。两种程序都不修改触控板滚动方向、屏幕缩放或合盖休眠设置。
 

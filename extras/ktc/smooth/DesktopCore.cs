@@ -242,7 +242,14 @@ namespace KtcDeskflowSwitch
             }
         }
 
+        // A remote session may begin while a Bluetooth promotion is in progress.
+        static readonly object StopLock = new object();
         public static bool StopOwned()
+        {
+            lock (StopLock) return StopOwnedCore();
+        }
+
+        static bool StopOwnedCore()
         {
             try
             {

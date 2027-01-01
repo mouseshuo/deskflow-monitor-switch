@@ -82,4 +82,4 @@ The kit builder uses a fixed list of files. Do not zip a working installation. I
 
 ## Verify a download
 
-Compare the hexadecimal digest with the matching filename in [SHA256SUMS.txt](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/SHA256SUMS.txt). For example, in PowerShell use `Get-FileHash -Algorithm SHA256 .\deskflow-switch-1.0.0-windows-amd64.exe`. On macOS use `shasum -a 256` and on Linux use `sha256sum`. Checksums help detect a damaged transfer. They do not identify the publisher.
+Compare the hexadecimal digest with the matching filename in [SHA256SUMS.txt](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/SHA256SUMS.txt). For example, in PowerShell use `Get-FileHash -Algorithm SHA256 .\deskflow-switch-1.0.1-windows-amd64.exe`. On macOS use `shasum -a 256` and on Linux use `sha256sum`. Checksums help detect a damaged transfer. They do not identify the publisher.

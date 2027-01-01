@@ -14,9 +14,45 @@ internal static class SwitchTests
         count++;
     }
 
+    static void CheckRemoteSessions()
+    {
+        Check(RemoteSessionProbe.Classify(true,false,false,false)==null, "idle UU service");
+        Check(RemoteSessionProbe.Classify(false,true,true,true)==null, "no host in this login");
+        Check(RemoteSessionProbe.Classify(true,true,false,false)!=null, "UU virtual display");
+        Check(RemoteSessionProbe.Classify(true,false,true,false)!=null, "UU display session without NVENC");
+        Check(RemoteSessionProbe.Classify(true,false,false,true)!=null, "host encoder before display cache");
+        var local = new SessionGate();
+        Check(!local.Update(false,0), "start sharing immediately on local login");
+        Check(local.Update(true,400), "pause running core on first positive sample");
+        Check(local.Update(false,800) && local.Update(false,5799), "keep paused during short dropout");
+        Check(local.Update(true,5800) && local.Update(false,6100), "reconnect cancels pending resume");
+        Check(local.Update(false,11099) && !local.Update(false,11100), "resume after five clear seconds");
+        Check(!local.Update(false,26000), "idle remains local");
+        var startup = new SessionGate();
+        Check(startup.Update(true,0), "live remote session at tray startup");
+        Check(startup.Update(false,100) && startup.Update(null,5000), "probe failure is not disconnect");
+        Check(startup.Update(false,5500) && !startup.Update(false,10500), "require fresh clear interval");
+        Check(new SessionGate().Update(null,0), "unknown startup never enables a core");
+
+        // Replay the observed disconnect, reconnect and late display cache.
+        var replay = new SessionGate();
+        int pauses=0, resumes=0;
+        bool? last = null;
+        for (int ms=0;ms<=23000;ms+=500)
+        {
+            bool encoder = ms<1000 || ms>=17500;
+            bool cache = ms<1000 || ms>=20000;
+            bool pause = replay.Update(RemoteSessionProbe.Classify(true,false,cache,encoder)!=null,ms);
+            if (pause!=last) { if (pause) pauses++; else resumes++; last=pause; }
+            Check(pause == (ms<6000 || ms>=17500), "recorded session at "+ms);
+        }
+        Check(pauses==2 && resumes==1,"one transition per connection change");
+    }
+
     static void Main(string[] args)
     {
         var dir = args[0];
+        CheckRemoteSessions();
         Check(DesktopCore.ParseRate(null)==0 && DesktopCore.ParseRate("")==0, "no desktop config");
         Check(DesktopCore.ParseRate("125\n")==125 && DesktopCore.ParseRate("120")==120, "supported rates");
         Check(DesktopCore.ParseRate("60")==60 && DesktopCore.ParseRate("240")==240, "rate limits");

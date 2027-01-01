@@ -8,15 +8,15 @@ In the default **click after crossing** mode, move the pointer onto the other co
 
 ![English control panel with a virtual display](docs/panel-en.png)
 
-## Download v1.0.0
+## Download v1.0.1
 
 | Platform | File | Getting started |
 | --- | --- | --- |
-| Windows 10 / 11 | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-windows-amd64.exe) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-windows-arm64.exe) | Move the EXE to a local folder and double-click it |
-| macOS 14+ | [Universal for Apple Silicon and Intel](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-macos-universal.zip) | Unzip and move the complete app into Applications |
-| Linux | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-linux-amd64.tar.gz) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-linux-arm64.tar.gz) | Extract and run `./deskflow-switch`. Optionally run `sh install.sh` to add a per-user launcher |
+| Windows 10 / 11 | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-windows-amd64.exe) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-windows-arm64.exe) | Move the EXE to a local folder and double-click it |
+| macOS 14+ | [Universal for Apple Silicon and Intel](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-macos-universal.zip) | Unzip and move the complete app into Applications |
+| Linux | [x64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-linux-amd64.tar.gz) · [ARM64](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-linux-arm64.tar.gz) | Extract and run `./deskflow-switch`. Optionally run `sh install.sh` to add a per-user launcher |
 
-[SHA-256 checksums](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/SHA256SUMS.txt) · [Optional KTC kit](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.0/deskflow-switch-1.0.0-ktc-kit.zip)
+[SHA-256 checksums](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/SHA256SUMS.txt) · [Optional KTC kit](https://github.com/mouseshuo/deskflow-monitor-switch/releases/download/v1.0.1/deskflow-switch-1.0.1-ktc-kit.zip)
 
 Windows builds are unsigned. The Mac app is ad hoc signed and has no Apple notarization. The OS may display a warning or block the download. You can also [build a local copy](docs/build.md).
 
@@ -54,6 +54,8 @@ Automatic modes only process new Deskflow events. Log rotation, disconnection an
 ## Scope and privacy
 
 The main app controls video inputs. It does not transport mouse or keyboard data. A separate [optional Windows x64 + Mac kit](extras/ktc/README.md) adds a Classic Bluetooth transport and an optional Deskflow pointer scheduler. Run only one switch controller at a time.
+
+Starting with v1.0.1, the KTC tray pauses its managed Smooth core, Bluetooth forwarding and automatic input switching during an incoming UU Remote session. It starts restoring sharing after five seconds without a remote connection. The tray leaves independently installed Deskflow services running.
 
 The control panel binds to `127.0.0.1` only. It uses embedded assets, has no telemetry, and needs no account. Keep the control URL, logs, display IDs, certificates and pairing files private. See [local data and reporting](SECURITY.md).
 

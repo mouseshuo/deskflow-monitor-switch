@@ -5,7 +5,7 @@ New-Item -Path $dir -ItemType Directory | Out-Null
 $exe=Join-Path $dir 'SwitchTests.exe'
 try {
     $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    & $csc /nologo /target:exe /main:SwitchTests /platform:x64 /r:System.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$exe" (Join-Path $root 'KtcDeskflowSwitch.cs') (Join-Path $root 'smooth\DesktopCore.cs') (Join-Path $PSScriptRoot 'SwitchTests.cs')
+    & $csc /nologo /target:exe /main:SwitchTests /platform:x64 /r:System.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$exe" (Join-Path $root 'KtcDeskflowSwitch.cs') (Join-Path $root 'RemoteSession.cs') (Join-Path $root 'smooth\DesktopCore.cs') (Join-Path $PSScriptRoot 'SwitchTests.cs')
     if ($LASTEXITCODE -ne 0) {throw 'Test compilation failed'}
     & $exe $dir
     if ($LASTEXITCODE -ne 0) {throw 'Tests failed'}

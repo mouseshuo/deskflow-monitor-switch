@@ -53,7 +53,7 @@ for item in (
 # Include buildable source for the tray, radio helpers and changed Deskflow
 # core. Qt, OpenSSL and plugins come from the user's own Deskflow installation.
 for item in (
-    "KtcDeskflowSwitch.cs", "build.ps1", "config.example.ini",
+    "KtcDeskflowSwitch.cs", "RemoteSession.cs", "build.ps1", "config.example.ini",
     "bluetooth/KtcDirect.cs", "bluetooth/KtcDirect.m", "bluetooth/KtcDirect-Info.plist",
     "bluetooth/build-direct.ps1", "bluetooth/build-mac.sh", "smooth/DesktopCore.cs",
     "smooth/MotionTests.cpp", "smooth/RemoteMotion.h", "smooth/prepare-qt.ps1",
